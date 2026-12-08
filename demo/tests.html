@@ -1,0 +1,70 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Tests Marching Cubes</title>
+<style>body{font:15px Consolas,monospace;margin:2em;white-space:pre-wrap}</style>
+<body><script src="js/marching_squares.js"></script><script src="js/marching_cubes.js"></script><script src="js/terrain.js"></script>
+<script>
+const L = [];
+const test = (nom, ok, detail = "") => L.push((ok ? "OK     " : "ECHEC  ") + nom + (detail !== "" ? "  ->  " + detail : ""));
+
+// --- exemples du cours
+const code2D = (c) => TABLE_2D[c].map(([a, b]) => (1 << a) | (1 << b)).join(", ");
+test("diapo 22 : Table2D[4] = 6", code2D(4) === "6", code2D(4));
+test("diapo 22 : Table2D[5] = 0011 et 1100", code2D(5) === "3, 12", code2D(5));
+test("diapo 41 : code arêtes de 8 = 2060", codeAretes(8) === 2060, codeAretes(8).toString(2));
+test("diapo 41 : Table[8] = arêtes {2,3,11}", TABLE[8].length === 1 && [...TABLE[8][0]].sort((a, b) => a - b).join() === "2,3,11", JSON.stringify(TABLE[8]));
+const P = interpoler([0, 1, 0], 2, [0, 0, 0], 8, 4);
+test("Andujar : interpolation (0,1,0)=2, (0,0,0)=8, v=4 -> y=2/3", Math.abs(P[1] - 2 / 3) < 1e-12, P);
+
+// --- dénombrement des classes par symétrie
+const dist2 = (a, b) => SOMMETS[a].reduce((s, x, k) => s + (x - SOMMETS[b][k]) ** 2, 0);
+const isometries = [];
+(function cherche(p) {
+  if (p.length === 8) return isometries.push(p);
+  for (let s = 0; s < 8; s++) if (!p.includes(s) && p.every((q, i) => dist2(q, s) === dist2(i, p.length))) cherche([...p, s]);
+})([]);
+const det = (p) => { const u = [1, 4, 3].map((s) => SOMMETS[p[s]].map((x, k) => x - SOMMETS[p[0]][k]));
+  return u[0][0]*(u[1][1]*u[2][2]-u[1][2]*u[2][1]) - u[0][1]*(u[1][0]*u[2][2]-u[1][2]*u[2][0]) + u[0][2]*(u[1][0]*u[2][1]-u[1][1]*u[2][0]); };
+const rotations = isometries.filter((p) => det(p) === 1);
+const classes = (groupe, inverse) => new Set(Array.from({ length: 256 }, (_, c) => Math.min(...groupe.flatMap((p) => {
+  const d = p.reduce((m, q, i) => (c >> i) & 1 ? m | (1 << q) : m, 0); return inverse ? [d, 255 - d] : [d]; }))));
+test("24 rotations, 48 isométries", rotations.length === 24 && isometries.length === 48);
+test("rotations seules : 23 classes", classes(rotations).size === 23);
+test("rotations + inversion : 15 classes (cours, diapo 26)", classes(rotations, true).size === 15, [...classes(rotations, true)].join(" "));
+test("rotations + inversion + miroirs : 14 classes", classes(isometries, true).size === 14);
+
+// --- tables
+const max = (T) => Math.max(...T.map((t) => t.length));
+test("table 1987 : 4 triangles max par cube", max(TABLE_1987) === 4, max(TABLE_1987));
+test("table cohérente : 5 triangles max par cube", max(TABLE) === 5, max(TABLE));
+test("chaque entrée utilise exactement les arêtes coupées", TABLE.every((t, c) => t.flat().reduce((m, e) => m | (1 << e), 0) === codeAretes(c)));
+test("cube plein isolé dans le vide : surface fermée", (() => { const g = new Grille(3,3,3,1); g.remplir((i,j,k) => i%3 && j%3 && k%3 ? 1 : -1); return aretesOuvertes(marchingCubes(g,0)) === 0; })());
+
+// --- sphère : volume et normales sortantes
+{ const g = new Grille(40,40,40,1); g.remplir((i,j,k) => 15 - Math.hypot(i-20,j-20,k-20));
+  const m = marchingCubes(g, 0); let vol = 0, mauvaises = 0; const q = (s) => m.positions.slice(3*s, 3*s+3);
+  for (let t = 0; t < m.indices.length; t += 3) { const [a,b,c] = [0,1,2].map((k) => q(m.indices[t+k]));
+    vol += (a[0]*(b[1]*c[2]-b[2]*c[1]) - a[1]*(b[0]*c[2]-b[2]*c[0]) + a[2]*(b[0]*c[1]-b[1]*c[0])) / 6; }
+  for (let s = 0; s < m.positions.length; s += 3) if ([0,1,2].reduce((x,k) => x + m.normales[s+k]*(m.positions[s+k]-20), 0) < 14) mauvaises++;
+  const vrai = 4/3*Math.PI*15**3;
+  test("sphère r=15 : volume à 1 % près", Math.abs(vol/vrai-1) < .01, (100*vol/vrai).toFixed(2) + " %");
+  test("sphère : normales vers l'extérieur", mauvaises === 0);
+  const V = m.positions.length/3, F = m.indices.length/3; test("sphère : Euler S-A+F = 2", V - F*1.5 + F === 2); }
+
+// --- étanchéité sur bruit blanc (pire cas : toutes les configurations)
+{ const g = new Grille(40,40,40,1), vues = new Set(); let s = 1; const r = () => (s = s*16807 % 2147483647)/2147483647;
+  g.remplir((i,j,k) => i%40 && j%40 && k%40 ? r()-.5 : -1);
+  const a = aretesOuvertes(marchingCubes(g,0)), b = aretesOuvertes(marchingCubes(g,0,{table:TABLE_1987}));
+  test("bruit blanc, table cohérente : 0 arête ouverte", a === 0, a);
+  test("bruit blanc, table 1987 : des trous", b > 0, b + " arêtes ouvertes"); }
+
+// --- mesures sur le terrain de la présentation
+const reglages = { graine: 31, octaves: 5, relief: 22, bruit3D: 9, grottes: 0.1 };
+L.push("", "pas | grille | cubes | cubes actifs | triangles | ouvertes cohérente | ouvertes 1987 | champ ms | MC ms (médiane de 5)");
+for (const pas of [4, 2, 1, 0.5]) {
+  const g = new Grille(MONDE[0]/pas, MONDE[1]/pas, MONDE[2]/pas, pas);
+  let t = performance.now(); echantillonner(g, creerTerrain(reglages)); const tc = performance.now() - t;
+  let m; const T = []; for (let n = 0; n < 5; n++) { t = performance.now(); m = marchingCubes(g, 0); T.push(performance.now() - t); }
+  T.sort((a, b) => a - b);
+  L.push([pas, g.nx+"x"+g.ny+"x"+g.nz, g.nx*g.ny*g.nz, m.cubesActifs, m.indices.length/3, aretesOuvertes(m), aretesOuvertes(marchingCubes(g,0,{table:TABLE_1987})), tc.toFixed(0), T[2].toFixed(0)].join(" | "));
+}
+document.body.append(L.join("\n"));
+</script></body>

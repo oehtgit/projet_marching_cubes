@@ -1,0 +1,11 @@
+﻿GÉNÉRATION DE TERRAINS PAR MARCHING CUBES
+
+Presentation_Marching_Cubes.pptx   le document à rendre (texte oral et minutage dans les commentaires)
+demo/index.html                    la démonstration : double-clic, rien à installer, pas besoin d'internet
+demo/tests.html                    vérifications (exemples du cours, 15 cas, absence de trous) et mesures
+
+Code, dans l'ordre de lecture :
+demo/js/marching_squares.js        2D : table des 16 cas et interpolation (cours, diapos 17 à 23)
+demo/js/marching_cubes.js          3D : construction de la table, puis l'algorithme (diapos 24 à 42)
+demo/js/terrain.js                 le champ scalaire : bruit, relief fractal, surplombs, galeries
+demo/js/rendu.js et app.js         affichage WebGL et interface
