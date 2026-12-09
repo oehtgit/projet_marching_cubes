@@ -47,13 +47,10 @@ void main(){
   vec3 g=normalize(cross(dFdx(P),dFdy(P))), n=facettes>.5?g:normalize(N);
   vec3 c; bool mur=min(min(P.x,P.z),min(monde.x-P.x,monde.z-P.z))<bord && abs(g.y)<.2 && max(abs(g.x),abs(g.z))>.97;
   if(uni>.5) c=vec3(.88,.55,.25);
-  else {
-    float y=P.y;
-    vec3 roche=mix(vec3(.46,.40,.36),vec3(.58,.51,.45),.5+.5*sin(y*1.7+sin(P.x*.15)+cos(P.z*.13)));
-    vec3 sol=mix(vec3(.80,.72,.50),vec3(.42,.54,.27),smoothstep(eau+.6,eau+2.4,y));
-    sol=mix(sol,vec3(.31,.43,.23),smoothstep(18.,27.,y)); sol=mix(sol,vec3(.95,.97,1.),smoothstep(30.,33.5,y));
-    c=mix(roche,sol,smoothstep(.55,.78,n.y)*smoothstep(.25,.5,L.y));
-    if(mur) c=mix(vec3(.36,.29,.25),vec3(.50,.41,.34),.5+.5*sin(y*1.1));
+  else { // couleur selon l'altitude seulement : bleu (bas) -> cyan -> vert -> jaune -> rouge (haut)
+    float t=clamp(P.y/(.75*monde.y),0.,1.)*4.;
+    vec3 C0=vec3(.17,.20,.62), C1=vec3(.12,.62,.80), C2=vec3(.30,.72,.33), C3=vec3(.96,.82,.25), C4=vec3(.84,.22,.16);
+    c=t<1.?mix(C0,C1,t):t<2.?mix(C1,C2,t-1.):t<3.?mix(C2,C3,t-2.):mix(C3,C4,t-3.);
   }
   float d=max(dot(n,soleil),0.)*L.x, ciel=.5+.5*n.y, ao=clamp(L.y*1.25,0.,1.);
   if(mur){ ao=.9; d=max(dot(n,soleil),0.)*.8; }
